@@ -1,4 +1,4 @@
-const CACHE_NAME = 'theglobe-pwa-v5';
+const CACHE_NAME = 'theglobe-pwa-v6';
 
 const APP_SHELL = [
   '/',
@@ -22,7 +22,15 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(APP_SHELL.map((url) => cache.add(url)))
+      Promise.allSettled(
+        APP_SHELL.map((url) =>
+          fetch(url, { cache: 'no-store' }).then((response) => {
+            if (response && response.status === 200) {
+              return cache.put(url, response);
+            }
+          })
+        )
+      )
     )
   );
   self.skipWaiting();
