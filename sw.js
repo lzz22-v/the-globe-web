@@ -1,4 +1,4 @@
-const CACHE_NAME = 'theglobe-pwa-v4';
+const CACHE_NAME = 'theglobe-pwa-v5';
 
 const APP_SHELL = [
   '/',
@@ -49,7 +49,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(request)
+    // Ignore the browser's HTTP cache for app files so a deployment is picked
+    // up immediately; Cache Storage remains the offline fallback.
+    fetch(request, { cache: 'no-store' })
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const responseClone = networkResponse.clone();

@@ -18,6 +18,10 @@ for (const page of pages) {
 }
 
 await cp(resolve(projectRoot, 'src'), resolve(outputDirectory, 'src'), { recursive: true });
+await cp(resolve(projectRoot, 'assets'), resolve(outputDirectory, 'assets'), { recursive: true });
+for (const publicRootFile of ['manifest.json', 'sw.js']) {
+  await cp(resolve(projectRoot, publicRootFile), resolve(outputDirectory, publicRootFile));
+}
 
 const publicDirectory = resolve(projectRoot, 'public');
 for (const entry of await readdir(publicDirectory)) {
