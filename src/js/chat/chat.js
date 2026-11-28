@@ -247,6 +247,11 @@ const mentionDropdown = document.getElementById('mention-dropdown');
 const inputAvatar = document.getElementById('input-avatar');
 const inputRoleLabel = document.getElementById('input-role-label');
 const chatInput = document.getElementById('chat-input');
+const messageStylePreview = document.getElementById('message-style-preview');
+let composerMessagePrefix = '';
+if (chatInput) {
+    chatInput.title = 'Formatos: * ação · ~ sussurro · / pensamento · escreva em MAIÚSCULAS para gritar.';
+}
 const btnSend = document.getElementById('btn-send');
 const typingIndicator = document.getElementById('typing-indicator');
 const replyComposer = document.getElementById('reply-composer');
@@ -2053,15 +2058,91 @@ function formatMessageContentWithMentions(rawContent) {
     return result;
 }
 
+function classifyMessageStyle(rawContent) {
+    const original = String(rawContent ?? '').trim();
+    const modes = {
+        '*': { type: 'action', label: 'Ação' },
+        '~': { type: 'whisper', label: 'Sussurro' },
+        '/': { type: 'thought', label: 'Pensamento' }
+    };
+    const marker = original[0];
+    if (modes[marker]) {
+        return { ...modes[marker], content: original.slice(1).trimStart() };
+    }
+
+    const hasLetters = /\p{L}/u.test(original);
+    if (hasLetters
+        && original === original.toLocaleUpperCase('pt-BR')
+        && original !== original.toLocaleLowerCase('pt-BR')) {
+        return { type: 'shout', label: 'Grito', content: original };
+    }
+
+    return { type: 'normal', label: '', content: original };
+}
+
+function captureMessageStylePrefix() {
+    if (!chatInput || composerMessagePrefix) return;
+    const match = chatInput.value.match(/^([*~/])\s?/);
+    if (!match) return;
+
+    composerMessagePrefix = match[1];
+    const cursor = chatInput.selectionStart ?? match[0].length;
+    chatInput.value = chatInput.value.slice(match[0].length);
+    const nextCursor = Math.max(0, cursor - match[0].length);
+    chatInput.setSelectionRange(nextCursor, nextCursor);
+}
+
+function updateMessageStylePreview() {
+    if (!chatInput || !messageStylePreview) return;
+    const presentation = classifyMessageStyle(`${composerMessagePrefix}${chatInput.value}`);
+    if (!presentation.label) {
+        messageStylePreview.textContent = '';
+        messageStylePreview.classList.add('hidden');
+        messageStylePreview.removeAttribute('data-type');
+        return;
+    }
+
+    const activeCharacter = chatState.isEncenacaoEnabled
+        ? chatState.roomCharacters.find(character => character.id === chatState.activeCharacterId && character.ownerId === chatState.currentUser?.id)
+        : null;
+    const color = /^#[\da-f]{3,8}$/i.test(String(activeCharacter?.color || ''))
+        ? activeCharacter.color
+        : '#a855f7';
+    messageStylePreview.textContent = presentation.label;
+    messageStylePreview.dataset.type = presentation.type;
+    messageStylePreview.style.setProperty('--message-accent', color);
+    messageStylePreview.classList.remove('hidden');
+}
+
+function renderMessageBubbleContent(message, bubble) {
+    if (!bubble) return;
+    if (message.deleted_at) {
+        bubble.textContent = 'Esta mensagem foi apagada';
+        bubble.classList.add('is-deleted');
+        return;
+    }
+
+    const character = message.characters
+        || chatState.roomCharacters.find(item => item.id === message.character_id);
+    const presentation = classifyMessageStyle(message.content);
+    const color = /^#[\da-f]{3,8}$/i.test(String(character?.color || ''))
+        ? character.color
+        : '#9B30FF';
+    bubble.dataset.messageType = presentation.type;
+    bubble.style.setProperty('--message-accent', color);
+    const label = presentation.label
+        ? `<span class="message-kind-label">${escapeHtml(presentation.label)}</span>`
+        : '';
+    bubble.innerHTML = `${label}${formatMessageContentWithMentions(presentation.content)}`;
+}
+
 function refreshMessageMentionsInDOM() {
     if (!chatMessagesContainer) return;
     chatMessagesContainer.querySelectorAll('[data-message-id]').forEach(element => {
         const message = chatState.messagesById.get(element.dataset.messageId);
         if (!message || message.deleted_at) return;
         const bubble = element.querySelector('.message-bubble');
-        if (bubble) {
-            bubble.innerHTML = formatMessageContentWithMentions(message.content);
-        }
+        if (bubble) renderMessageBubbleContent(message, bubble);
     });
 }
 
@@ -2265,6 +2346,7 @@ function selectMentionCharacter(character) {
     chatInput.focus();
     chatInput.setSelectionRange(nextCursor, nextCursor);
     closeMentionDropdown();
+    updateMessageStylePreview();
     updateTypingState();
 }
 
@@ -2284,7 +2366,10 @@ function appendMessageToUI(msg, { container = chatMessagesContainer, skipScroll 
     const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const char = msg.characters;
     const isDeleted = Boolean(msg.deleted_at);
-    const messageText = isDeleted ? 'Esta mensagem foi apagada' : formatMessageContentWithMentions(msg.content);
+    const presentation = classifyMessageStyle(msg.content);
+    const messageText = isDeleted
+        ? 'Esta mensagem foi apagada'
+        : `${presentation.label ? `<span class="message-kind-label">${escapeHtml(presentation.label)}</span>` : ''}${formatMessageContentWithMentions(presentation.content)}`;
 
     const msgElement = document.createElement('div');
     if (msg.id) msgElement.dataset.messageId = String(msg.id);
@@ -2313,6 +2398,7 @@ function appendMessageToUI(msg, { container = chatMessagesContainer, skipScroll 
         ? `<button type="button" class="message-avatar-button" data-character-id="${char.id}" aria-label="Abrir perfil de ${char.name}" title="Ver perfil de ${char.name}" style="background:none; border:none; cursor:pointer; padding:0; outline:none;">${avatarContent}</button>`
         : avatarContent;
     let headerHTML = '';
+    const characterColor = /^#[\da-f]{3,8}$/i.test(String(char?.color || '')) ? char.color : '#9B30FF';
     let bubbleStyle = isCharacterMessage
         ? `background-color: ${char.color}; color: #fff;`
         : (isMine ? `background-color: #9B30FF; color: #fff;` : `background-color: #1a1b26; color: #d4d4d8; border: 1px solid #2f334d;`);
@@ -2338,12 +2424,12 @@ function appendMessageToUI(msg, { container = chatMessagesContainer, skipScroll 
     }
 
     msgElement.innerHTML = `
-        <div style="display: flex; flex-direction: ${isMine ? 'row-reverse' : 'row'}; align-items: flex-start; gap: 12px; max-width: 80%;">
+        <div class="message-layout-row" style="display: flex; flex-direction: ${isMine ? 'row-reverse' : 'row'}; align-items: flex-start; gap: 12px; max-width: 80%;">
             ${avatarHTML}
-            <div style="display: flex; flex-direction: column; align-items: ${isMine ? 'flex-end' : 'flex-start'};">
+            <div class="message-layout-column" style="display: flex; flex-direction: column; align-items: ${isMine ? 'flex-end' : 'flex-start'};">
                 ${headerHTML}
                 ${msg.reply ? `<button type="button" class="message-reply-reference" data-reply-id="${escapeHtml(msg.reply.id)}"><strong>${msg.reply.user_id === chatState.currentUser.id ? 'Você' : escapeHtml(chatState.roomUsers.get(msg.reply.user_id)?.name || chatState.onlineUsers.get(msg.reply.user_id)?.name || 'Integrante')}</strong><span>${msg.reply.deleted_at ? 'Esta mensagem foi apagada' : escapeHtml(msg.reply.content || '')}</span></button>` : ''}
-                <div class="message-bubble${isDeleted ? ' is-deleted' : ''}" style="padding: 12px 16px; border-radius: 8px; font-size: 14px; line-height: 1.5; ${bubbleStyle}">
+                <div class="message-bubble${isDeleted ? ' is-deleted' : ''}" data-message-type="${isDeleted ? 'deleted' : presentation.type}" style="--message-accent: ${characterColor}; padding: 12px 16px; border-radius: 8px; font-size: 14px; line-height: 1.5; ${bubbleStyle}">
                     ${messageText}
                 </div>
                 <span style="font-size: 11px; color: #52525b; margin-top: 6px;">${time}</span>
@@ -3460,6 +3546,7 @@ function updateInputUI() {
         if (inputRoleLabel) inputRoleLabel.classList.add('hidden');
         if (chatInput && !chatInput.disabled) chatInput.placeholder = "Digite sua mensagem base...";
     }
+    updateMessageStylePreview();
 }
 
 if (toggleEncenacao) {
@@ -3472,8 +3559,10 @@ if (toggleEncenacao) {
 }
 
 async function sendMessage() {
-    const content = chatInput.value.trim();
-    if (!content || !chatState.roomId) return;
+    const messageBody = chatInput.value.trim();
+    if (!messageBody || !chatState.roomId) return;
+    const messagePrefix = composerMessagePrefix;
+    const content = `${messagePrefix}${messageBody}`;
 
     closeMentionDropdown();
 
@@ -3483,6 +3572,8 @@ async function sendMessage() {
     const replyTarget = chatState.replyTarget;
 
     chatInput.value = '';
+    composerMessagePrefix = '';
+    updateMessageStylePreview();
     clearTimeout(chatState.typingStopTimer);
     sendTypingEvent(false);
 
@@ -3503,14 +3594,18 @@ async function sendMessage() {
 
     let { data: insertedMessage, error } = await insertRequest;
     if (error && replyTarget && isOptionalMessageSchemaError(error)) {
-        chatInput.value = content;
+        chatInput.value = messageBody;
+        composerMessagePrefix = messagePrefix;
+        updateMessageStylePreview();
         alert('Para responder mensagens, aplique a migration de respostas no Supabase e tente novamente.');
         return;
     }
 
     if (error) {
         console.error("Erro ao enviar mensagem:", error);
-        chatInput.value = content; 
+        chatInput.value = messageBody;
+        composerMessagePrefix = messagePrefix;
+        updateMessageStylePreview();
         return;
     }
 
@@ -3537,6 +3632,8 @@ async function sendMessage() {
 
 if (chatInput) {
     chatInput.addEventListener('input', () => {
+        captureMessageStylePrefix();
+        updateMessageStylePreview();
         updateTypingState();
         updateMentionAutocomplete();
     });
@@ -3563,6 +3660,13 @@ if (chatInput) {
         }, 180);
     });
     chatInput.addEventListener('keydown', async (e) => {
+        if (e.key === 'Backspace' && !chatInput.value && composerMessagePrefix) {
+            e.preventDefault();
+            composerMessagePrefix = '';
+            updateMessageStylePreview();
+            return;
+        }
+
         if (chatState.mentionMenuOpen && chatState.mentionFilteredCharacters.length) {
             if (e.key === 'ArrowDown') {
                 e.preventDefault();

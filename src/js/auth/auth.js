@@ -32,7 +32,7 @@ const textLogin = `O palco digital para histórias colaborativas.<br>
                    só lugar.`;
 
 // =========================================
-// FUNÇÕES DE ALTERNÂNCIA DE TELA
+// FUNÇÕES DE ALTERNNCIA DE TELA
 // =========================================
 
 function showLogin(e) {
@@ -74,15 +74,30 @@ function initPasswordToggle() {
 // UTILITÁRIOS
 // =========================================
 
-// Evita cliques duplos enquanto a requisição está em andamento
 function setLoading(button, isLoading) {
     if (!button) return;
     button.disabled = isLoading;
     button.style.opacity = isLoading ? '0.7' : '';
 }
 
-// Resolve corretamente tanto na raiz quanto em subpastas (ex: GitHub Pages)
-const PROFILE_URL = new URL('profile.html', window.location.href).href;
+function safeGoogleErrorMessage(message) {
+    const value = String(message || 'Erro desconhecido no login com Google.');
+    if (/unable to exchange external code/i.test(value)) {
+        return 'O Google autorizou a conta, mas o Supabase não conseguiu validar o código. Confira se o Client ID e o Client Secret do Google no Supabase pertencem ao mesmo cliente OAuth e se o callback do Supabase está autorizado no Google Cloud.';
+    }
+    return value.length > 240 ? `${value.slice(0, 237)}...` : value;
+}
+
+// Retorna sempre para index.html para concluir o OAuth antes de ir ao perfil
+const AUTH_CALLBACK_URL = new URL('index.html', window.location.href).href;
+
+let isRedirecting = false;
+function goToProfile() {
+    if (isRedirecting) return;
+    isRedirecting = true;
+    sessionStorage.removeItem('googleAuthPending');
+    window.location.replace('profile.html');
+}
 
 // =========================================
 // LÓGICA DE AUTENTICAÇÃO (SUPABASE)
@@ -115,21 +130,20 @@ async function handleEmailRegister(e) {
             password,
             options: {
                 data: {
-                    full_name: name // Salva o nome no mesmo local que o Google salvaria
+                    full_name: name
                 }
             }
         });
 
         if (error) throw error;
 
-        // Se a confirmação por e-mail estiver ativa, não há sessão ainda
         if (!data.session) {
             alert("Conta criada! Confirme seu e-mail para entrar.");
             showLogin();
             return;
         }
 
-        window.location.href = 'profile.html';
+        goToProfile();
 
     } catch (error) {
         console.error("Erro no cadastro:", error.message);
@@ -153,7 +167,7 @@ async function handleEmailLogin(e) {
 
         if (error) throw error;
 
-        window.location.href = 'profile.html';
+        goToProfile();
 
     } catch (error) {
         console.error("Erro no login:", error.message);
@@ -165,6 +179,8 @@ async function handleEmailLogin(e) {
 
 // 3. Autenticação via Google (Serve tanto para Login quanto para Cadastro)
 async function handleGoogleAuth() {
+    sessionStorage.removeItem('googleAuthError');
+    sessionStorage.setItem('googleAuthPending', 'true');
     setLoading(btnGoogleRegister, true);
     setLoading(btnGoogleLogin, true);
 
@@ -172,7 +188,7 @@ async function handleGoogleAuth() {
         const { error } = await supabase.auth.signInWithOAuth({
             provider: 'google',
             options: {
-                redirectTo: PROFILE_URL,
+                redirectTo: AUTH_CALLBACK_URL,
                 queryParams: {
                     access_type: 'offline',
                     prompt: 'consent',
@@ -183,6 +199,7 @@ async function handleGoogleAuth() {
         if (error) throw error;
 
     } catch (error) {
+        sessionStorage.removeItem('googleAuthPending');
         console.error("Erro na autenticação com Google:", error.message);
         alert("Não foi possível conectar com o Google.");
         setLoading(btnGoogleRegister, false);
@@ -194,28 +211,84 @@ async function handleGoogleAuth() {
 // EVENT LISTENERS E INICIALIZAÇÃO
 // =========================================
 
-// Navegação UI
 linkToLogin.addEventListener('click', showLogin);
 linkToRegister.addEventListener('click', showRegister);
 
-// Formulários de Autenticação
 registerForm.addEventListener('submit', handleEmailRegister);
 loginForm.addEventListener('submit', handleEmailLogin);
 
-// Botões do Google
 btnGoogleRegister.addEventListener('click', handleGoogleAuth);
 btnGoogleLogin.addEventListener('click', handleGoogleAuth);
 
-// Inicializa os botões de olho
 initPasswordToggle();
 
-// Quem já está logado (ou acabou de concluir o callback OAuth) vai direto para o perfil
-supabase.auth.getSession().then(({ data }) => {
-    if (data.session) window.location.replace('profile.html');
-});
-
+// Escuta a conclusão da sessão (tanto sessão já existente quanto retorno OAuth)
 supabase.auth.onAuthStateChange((event, session) => {
     if (session && ['SIGNED_IN', 'INITIAL_SESSION', 'TOKEN_REFRESHED'].includes(event)) {
-        window.location.replace('profile.html');
+        goToProfile();
     }
 });
+
+async function initAuthPage() {
+    const savedGoogleAuthError = sessionStorage.getItem('googleAuthError');
+    if (savedGoogleAuthError) {
+        sessionStorage.removeItem('googleAuthError');
+        showLogin();
+        alert(`Não foi possível concluir o login com Google: ${savedGoogleAuthError}`);
+        return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get('error_description') || params.get('error');
+    if (oauthError) {
+        sessionStorage.removeItem('googleAuthPending');
+        const safeMessage = safeGoogleErrorMessage(oauthError);
+        window.history.replaceState({}, document.title, window.location.pathname);
+        showLogin();
+        alert(`Não foi possível concluir o login com Google: ${safeMessage}`);
+        return;
+    }
+
+    const code = params.get('code');
+    if (code) {
+        setLoading(btnGoogleRegister, true);
+        setLoading(btnGoogleLogin, true);
+
+        // Aguarda primeiro o SDK concluir o PKCE automaticamente; só troca manualmente se ainda não houver sessão
+        const { data: existing } = await supabase.auth.getSession();
+        if (existing?.session) {
+            goToProfile();
+            return;
+        }
+
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+        if (data?.session) {
+            goToProfile();
+            return;
+        }
+
+        const message = safeGoogleErrorMessage(error?.message || 'O Google não retornou uma sessão válida.');
+        sessionStorage.removeItem('googleAuthPending');
+        window.history.replaceState({}, document.title, window.location.pathname);
+        setLoading(btnGoogleRegister, false);
+        setLoading(btnGoogleLogin, false);
+        showLogin();
+        alert(`Não foi possível concluir o login com Google: ${message}`);
+        return;
+    }
+
+    // Sem ?code= na URL: verifica se já existe sessão ativa
+    const { data } = await supabase.auth.getSession();
+    if (data?.session) {
+        goToProfile();
+        return;
+    }
+
+    if (sessionStorage.getItem('googleAuthPending') === 'true') {
+        sessionStorage.removeItem('googleAuthPending');
+        showLogin();
+        alert('O Google retornou sem o código de autenticação. Confira a URL de redirecionamento configurada no Supabase e tente novamente.');
+    }
+}
+
+initAuthPage();

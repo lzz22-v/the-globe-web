@@ -114,9 +114,19 @@ async function fetchUserStats(userId) {
 // ==========================================
 let profileRendered = false;
 
+function safeOAuthErrorMessage(message) {
+    const value = String(message || 'Erro desconhecido no login com Google.');
+    if (/unable to exchange external code/i.test(value)) {
+        return 'O Google autorizou a conta, mas o Supabase não conseguiu validar o código. Confira se o Client ID e o Client Secret do Google no Supabase pertencem ao mesmo cliente OAuth e se o callback do Supabase está autorizado no Google Cloud.';
+    }
+    return value.length > 240 ? `${value.slice(0, 237)}...` : value;
+}
+
 function renderProfile(session) {
     if (profileRendered || !session) return;
     profileRendered = true;
+    sessionStorage.removeItem('googleAuthPending');
+    sessionStorage.removeItem('googleAuthError');
 
     // Remove parâmetros OAuth (?code=... ou #access_token=...) da barra de endereço
     if (window.location.search.includes('code=') || window.location.hash.includes('access_token=')) {
@@ -160,40 +170,50 @@ async function initProfile() {
     const oauthError = searchParams.get('error_description') || hashParams.get('error_description') || searchParams.get('error') || hashParams.get('error');
 
     if (oauthError) {
-        console.error('Erro no retorno do login com Google:', oauthError);
+        const safeMessage = safeOAuthErrorMessage(oauthError);
+        console.error('Erro no retorno do login com Google:', safeMessage);
+        sessionStorage.removeItem('googleAuthPending');
+        sessionStorage.setItem('googleAuthError', safeMessage);
         window.location.replace('index.html');
         return;
     }
 
-    const hasOAuthCallback = searchParams.has('code') || hashParams.has('access_token') || hashParams.has('error');
-    let settled = false;
-    let timeout = null;
-    let subscription;
-    const finish = session => {
-        if (settled) return;
-        settled = true;
-        if (timeout) clearTimeout(timeout);
-        subscription?.unsubscribe();
-        if (session) renderProfile(session);
-        else window.location.replace('index.html');
-    };
+    const authCode = searchParams.get('code');
+    if (authCode) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(authCode);
+        if (data?.session) {
+            renderProfile(data.session);
+            return;
+        }
 
-    // Supabase detectSessionInUrl already exchanges the OAuth code. Wait for that
-    // single callback instead of racing it with a second exchangeCodeForSession.
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-        if (session && ['SIGNED_IN', 'INITIAL_SESSION', 'TOKEN_REFRESHED'].includes(event)) finish(session);
-    });
-    subscription = data.subscription;
+        const safeMessage = safeOAuthErrorMessage(error?.message || 'A resposta não trouxe uma sessão.');
+        console.error('Falha ao concluir o login Google:', safeMessage);
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+            renderProfile(session);
+            return;
+        }
+        sessionStorage.setItem('googleAuthError', safeMessage);
+        window.location.replace('index.html');
+        return;
+    }
+
+    if (hashParams.has('access_token') && hashParams.has('refresh_token')) {
+        const { data, error } = await supabase.auth.setSession({
+            access_token: hashParams.get('access_token'),
+            refresh_token: hashParams.get('refresh_token')
+        });
+        if (data?.session) {
+            renderProfile(data.session);
+            return;
+        }
+        if (error) console.error('Falha ao concluir o login Google:', error.message);
+    }
 
     const { data: { session }, error } = await supabase.auth.getSession();
     if (error) console.error('Erro ao recuperar a sessão:', error.message);
-    if (session) {
-        finish(session);
-        return;
-    }
-    if (settled) return;
-
-    timeout = setTimeout(() => finish(null), hasOAuthCallback ? 10000 : 2500);
+    if (session) renderProfile(session);
+    else window.location.replace('index.html');
 }
 
 // ==========================================

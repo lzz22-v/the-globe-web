@@ -11,7 +11,9 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        // OAuth code exchange is handled explicitly by auth.js/profile.js so
+        // the SDK and the page never race to consume the one-time PKCE code.
+        detectSessionInUrl: false,
         flowType: 'pkce',
         storage: window.localStorage
     }
