@@ -7,7 +7,8 @@
   <img alt="CSS3" src="https://img.shields.io/badge/CSS3-0d0b16?style=for-the-badge&logo=css3&logoColor=1572B6">
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript_ES_Modules-0d0b16?style=for-the-badge&logo=javascript&logoColor=F7DF1E">
   <img alt="Supabase" src="https://img.shields.io/badge/Supabase-0d0b16?style=for-the-badge&logo=supabase&logoColor=3ECF8E">
-  <img alt="Cloudflare Pages" src="https://img.shields.io/badge/Cloudflare_Pages-0d0b16?style=for-the-badge&logo=cloudflarepages&logoColor=F38020">
+  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare_Workers-0d0b16?style=for-the-badge&logo=cloudflareworkers&logoColor=F38020">
+  <img alt="PWA" src="https://img.shields.io/badge/PWA_Instalável-0d0b16?style=for-the-badge&logo=pwa&logoColor=a855f7">
 </p>
 
 <p align="center">
@@ -17,14 +18,15 @@
 </p>
 
 <p align="center">
-  <b>Aplicação web para criar salas de conversa e encenação, organizar personagens e compartilhar mídia com os participantes.</b><br>
-  Interface em português · Aplicação estática · Supabase para Auth, banco, arquivos e tempo real
+  <b>Aplicação web instalável (PWA) para criar salas de conversa e encenação, organizar personagens e compartilhar mídia com os participantes.</b><br>
+  Interface em português · Progressive Web App · Supabase para Auth, banco, arquivos e tempo real
 </p>
 
 <p align="center">
   <a href="https://the-globe-web.theglobeweb.workers.dev/">Site</a> ·
   <a href="#-destaques">Destaques</a> ·
   <a href="#-telas-e-funcionalidades">Telas</a> ·
+  <a href="#-formatação-de-balões-e-menções">Encenação & Chat</a> ·
   <a href="#-como-funciona-uma-sala">Salas</a> ·
   <a href="#-serviços-e-dados">Serviços</a> ·
   <a href="#-desenvolvimento-e-publicação">Publicação</a> ·
@@ -35,13 +37,13 @@
 
 ## ✨ Destaques
 
-| 🔐 Acesso com Google | 📱 Desktop e mobile | ⚡ Tempo real & Performance |
+| 🔐 Acesso com Google | 📱 PWA & Responsivo | ⚡ Tempo real & Performance |
 |:---:|:---:|:---:|
-| Login com e-mail e senha ou OAuth do Google via Supabase Auth | Layout responsivo: navegação lateral no desktop, rolagem suave e barra compacta no celular | Mensagens, presença, digitação e personagens sincronizados via Realtime com polling otimizado |
+| Login com e-mail e senha ou OAuth do Google via Supabase Auth | Instalável no desktop e celular, com navegação lateral adaptável e barra compacta mobile | Mensagens, presença, digitação e personagens sincronizados via Realtime com polling otimizado |
 
-| 🎭 Encenação | 🗂️ Carteira de personagens | 🎬 Transmissão de vídeo |
+| 🎭 Encenação & Balões | 🗂️ Carteira de personagens | 🎬 Transmissão de vídeo |
 |:---:|:---:|:---:|
-| Mensagens com a identidade e a cor do personagem ativo | Personagens organizados em pastas | O anfitrião transmite vídeos sincronizados para toda a sala |
+| Identidade e cor do personagem ativo, menções por `@` e estilos automáticos de fala | Personagens organizados em pastas com indicador de carregamento | O anfitrião transmite vídeos sincronizados para toda a sala |
 
 <p align="center">
   <img src="assets/login.png" alt="Tela de cadastro do theGlobe" width="92%">
@@ -50,6 +52,7 @@
 ## 📑 Índice
 
 - [Telas e funcionalidades](#-telas-e-funcionalidades)
+- [Formatação de balões e menções](#-formatação-de-balões-e-menções)
 - [Como funciona uma sala](#-como-funciona-uma-sala)
 - [Serviços e dados](#-serviços-e-dados)
 - [Configuração do Supabase](#-configuração-do-supabase-auth-e-google)
@@ -84,6 +87,7 @@
 
 - Criação, edição e exclusão de personagens pertencentes à conta autenticada.
 - Cada personagem pode ter nome, descrição, imagem, cor e iniciais de fallback.
+- Indicador visual de carregamento durante a busca dos personagens e pastas da conta.
 - Organização em pastas: criar, abrir, renomear e excluir. Excluir uma pasta mantém os personagens e os move para “Sem pasta”.
 - Personagens sem pasta também podem ser encontrados na carteira.
 - Ao criar ou editar um personagem, é possível escolher a pasta.
@@ -99,12 +103,14 @@
 - Inclui encerramento da sessão.
 </details>
 
-<details>
+<details open>
 <summary><b>💬 Chat</b> — <code>chat.html?id=&lt;id-da-sala&gt;</code></summary>
 
 - Mostra o nome da sala, código copiável de convite, participantes online e seus avatares.
 - Mantém histórico de mensagens no banco de dados. Mensagens novas são exibidas sem depender de recarregar a página.
 - Exibe o nome e a foto do usuário que enviou a mensagem. Mensagens de personagem usam foto e cor do personagem; mensagens sem personagem usam a identidade e a foto da conta.
+- **Menção de personagens (`@`):** ao digitar `@` no compositor, exibe sugestões dos personagens da sala e destaca a menção no balão da mensagem.
+- **Formatação dinâmica de balões:** reconhece automaticamente prefixos e caixa alta no modo Encenação para estilizar ações, sussurros, pensamentos e gritos.
 - Clicar na foto de um personagem em uma mensagem abre o perfil daquele personagem.
 - Resposta a uma mensagem pelo menu contextual. Mensagens respondidas mostram uma referência clicável à mensagem original.
 - O autor pode apagar a própria mensagem. Ela permanece no histórico como “Esta mensagem foi apagada”, e a referência a ela também é atualizada.
@@ -126,13 +132,26 @@
 </details>
 
 <details open>
-<summary><b>📱 Layout responsivo</b> — desktop e mobile</summary>
+<summary><b>📲 Progressive Web App (PWA) & Layout responsivo</b> — desktop e mobile</summary>
 
+- **Instalável:** manifesto web (`manifest.json`) e Service Worker (`sw.js`) permitem instalar o **theGlobe** na tela inicial do celular ou como aplicativo no computador.
 - Em telas estreitas, a navegação lateral transforma-se em uma barra horizontal compacta.
 - Formulários, cartões, salas, perfil e carteira reorganizam-se para caber em celular.
 - O cabeçalho, a faixa de personagens, as mensagens e o compositor do chat ajustam espaçamentos e largura.
 - Os controles de transmissão podem ser recolhidos no celular; em desktop, o layout mantém a navegação lateral e os controles do anfitrião.
 </details>
+
+## 🎭 Formatação de balões e menções
+
+Durante a conversa e a encenação no chat, o **theGlobe** interpreta marcações simples no texto para diferenciar estilos de fala e destacar personagens citados:
+
+| Sintaxe / Regra | Tipo de expressão | Exemplo de uso |
+|:---:|:---|:---|
+| `—` *(travessão)* | **Ação** | `— Abre a porta lentamente e observa o salão.` |
+| `~` *(til)* | **Sussurro** | `~ Não faça barulho, alguém pode ouvir.` |
+| `/` *(barra)* | **Pensamento** | `/ Preciso encontrar uma saída antes do amanhecer.` |
+| `TEXTO EM MAIÚSCULAS` | **Grito** | `SAIAM TODOS DAQUI AGORA!` |
+| `@NomeDoPersonagem` | **Menção de personagem** | `Ei @Ekaterina, olhe o que encontrei!` |
 
 ## 🧭 Como funciona uma sala
 
@@ -143,3 +162,4 @@ flowchart LR
     C -->|Aceita| D["Sala aparece em Minhas salas"]
     C -->|Rejeita| F["Pedido encerrado"]
     D --> E["Chat · personagens · mídia"]
+```
