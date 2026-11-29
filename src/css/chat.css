@@ -537,11 +537,44 @@
     overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 0;
     background-color: #13141a;
     background-image: linear-gradient(rgba(19, 20, 26, 0.90), rgba(19, 20, 26, 0.90)), url('../img/chat-bg.jpg');
     background-size: cover;
     background-position: center;
+}
+
+.chat-message-item {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.chat-message-item.is-mine {
+    align-items: flex-end;
+}
+
+.chat-message-item.is-other {
+    align-items: flex-start;
+}
+
+.chat-message-item.is-grouped-next {
+    margin-bottom: 3px;
+}
+
+.chat-message-item.is-grouped-prev .message-sender-header {
+    display: none;
+}
+
+.chat-message-item.is-grouped-next .message-avatar,
+.chat-message-item.is-grouped-next .message-avatar-button {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.chat-message-item.is-grouped-next .message-timestamp {
+    display: none;
 }
 
 .chat-unread-divider {
@@ -549,7 +582,7 @@
     display: flex;
     align-items: center;
     gap: 0.85rem;
-    margin: 0.35rem 0;
+    margin: 0.35rem 0 1rem;
     color: #c084fc;
     font-size: 0.75rem;
     font-weight: 700;
@@ -927,26 +960,67 @@
     width: fit-content;
     max-width: 100%;
     min-width: 0;
+    padding: 9px 14px;
+    border-radius: 18px;
+    font-size: 14px;
+    line-height: 1.42;
     user-select: text;
     word-break: break-word;
     white-space: pre-wrap;
+    transition: border-radius 0.16s ease;
+}
+
+.chat-message-item.is-mine .message-bubble {
+    border-bottom-right-radius: 6px;
+}
+
+.chat-message-item.is-other .message-bubble {
+    border-bottom-left-radius: 6px;
+}
+
+/* Balões colados estilo Instagram Direct */
+.chat-message-item.is-mine.is-grouped-prev .message-bubble {
+    border-top-right-radius: 4px;
+}
+
+.chat-message-item.is-mine.is-grouped-next .message-bubble {
+    border-bottom-right-radius: 4px;
+}
+
+.chat-message-item.is-other.is-grouped-prev .message-bubble {
+    border-top-left-radius: 4px;
+}
+
+.chat-message-item.is-other.is-grouped-next .message-bubble {
+    border-bottom-left-radius: 4px;
 }
 
 .message-layout-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
     width: fit-content;
     max-width: 80%;
     min-width: 0;
 }
 
 .message-layout-column {
+    display: flex;
+    flex-direction: column;
     width: fit-content;
-    max-width: calc(100% - 48px);
+    max-width: calc(100% - 46px);
     min-width: 0;
+}
+
+.message-timestamp {
+    font-size: 11px;
+    color: #52525b;
+    margin-top: 4px;
 }
 
 .message-kind-label {
     display: block;
-    margin: 0 0 5px;
+    margin: 0 0 4px;
     color: var(--message-accent, currentColor);
     font-size: 0.63rem;
     font-weight: 800;
@@ -2165,7 +2239,23 @@
     /* Mensagens e Input no Mobile */
     .chat-messages {
         padding: 0.9rem 0.85rem;
-        gap: 0.9rem;
+        gap: 0;
+    }
+
+    .message-layout-row {
+        max-width: 86%;
+        gap: 8px;
+    }
+
+    .message-layout-column {
+        max-width: calc(100% - 40px);
+    }
+
+    .message-avatar,
+    .message-avatar-button {
+        width: 32px !important;
+        height: 32px !important;
+        flex: 0 0 32px !important;
     }
 
     .chat-footer {

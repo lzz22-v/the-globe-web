@@ -2,6 +2,7 @@ import { supabase } from '../config/supabase.js';
 
 const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ccc'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E";
 const MESSAGES_PAGE_SIZE = 10;
+const MESSAGE_GROUP_WINDOW_MS = 120000; // 2 minutos para colar balões seguidos estilo Instagram
 const RTC_ICE_CONFIG = {
     iceCandidatePoolSize: 10,
     iceServers: [
@@ -1903,6 +1904,7 @@ async function loadOlderMessages() {
         const fragment = document.createDocumentFragment();
         olderBatch.forEach(msg => appendMessageToUI(msg, { container: fragment, skipScroll: true }));
         chatMessagesContainer.insertBefore(fragment, chatMessagesContainer.firstChild);
+        syncMessageGroupingInContainer(chatMessagesContainer);
 
         const addedHeight = chatMessagesContainer.scrollHeight - previousScrollHeight;
         chatMessagesContainer.scrollTop = previousScrollTop + addedHeight;
@@ -1979,6 +1981,7 @@ function renderAllMessages(messages) {
     const fragment = document.createDocumentFragment();
     messages.forEach(msg => appendMessageToUI(msg, { container: fragment, skipScroll: true }));
     chatMessagesContainer.replaceChildren(fragment);
+    syncMessageGroupingInContainer(chatMessagesContainer);
     scrollToLatestMessage();
 }
 
@@ -2350,6 +2353,47 @@ function selectMentionCharacter(character) {
     updateTypingState();
 }
 
+function getMessageSenderIdentityKey(msg) {
+    const userId = String(msg?.user_id || '');
+    const charId = msg?.is_encenacao && msg?.characters?.id
+        ? String(msg.characters.id)
+        : (msg?.is_encenacao && msg?.character_id ? String(msg.character_id) : 'user');
+    return `${userId}:${charId}`;
+}
+
+function syncMessageGroupingInContainer(container) {
+    if (!container) return;
+    const items = Array.from(container.children).filter(el => el.classList?.contains('chat-message-item'));
+
+    items.forEach((currentEl, index) => {
+        const prevEl = items[index - 1] || null;
+        const nextEl = items[index + 1] || null;
+
+        const currentIdentity = currentEl.dataset.senderIdentity || '';
+        const currentTs = Number(currentEl.dataset.createdAt || 0);
+        const currentHasReply = currentEl.dataset.hasReply === 'true';
+
+        const prevSameSender = Boolean(
+            prevEl
+            && !currentHasReply
+            && prevEl.dataset.senderIdentity === currentIdentity
+            && (currentTs - Number(prevEl.dataset.createdAt || 0)) >= 0
+            && (currentTs - Number(prevEl.dataset.createdAt || 0)) <= MESSAGE_GROUP_WINDOW_MS
+        );
+
+        const nextSameSender = Boolean(
+            nextEl
+            && nextEl.dataset.hasReply !== 'true'
+            && nextEl.dataset.senderIdentity === currentIdentity
+            && (Number(nextEl.dataset.createdAt || 0) - currentTs) >= 0
+            && (Number(nextEl.dataset.createdAt || 0) - currentTs) <= MESSAGE_GROUP_WINDOW_MS
+        );
+
+        currentEl.classList.toggle('is-grouped-prev', prevSameSender);
+        currentEl.classList.toggle('is-grouped-next', nextSameSender);
+    });
+}
+
 function appendMessageToUI(msg, { container = chatMessagesContainer, skipScroll = false } = {}) {
     if (!container) return;
     if (msg.id) {
@@ -2372,13 +2416,11 @@ function appendMessageToUI(msg, { container = chatMessagesContainer, skipScroll 
         : `${presentation.label ? `<span class="message-kind-label">${escapeHtml(presentation.label)}</span>` : ''}${formatMessageContentWithMentions(presentation.content)}`;
 
     const msgElement = document.createElement('div');
+    msgElement.className = `chat-message-item ${isMine ? 'is-mine' : 'is-other'}`;
     if (msg.id) msgElement.dataset.messageId = String(msg.id);
     msgElement.dataset.createdAt = String(Date.parse(msg.created_at) || 0);
-    msgElement.style.display = 'flex';
-    msgElement.style.flexDirection = 'column';
-    msgElement.style.marginBottom = '16px';
-    msgElement.style.alignItems = isMine ? 'flex-end' : 'flex-start';
-    msgElement.style.width = '100%';
+    msgElement.dataset.senderIdentity = getMessageSenderIdentityKey(msg);
+    msgElement.dataset.hasReply = msg.reply ? 'true' : 'false';
 
     const onlineSender = chatState.onlineUsers.get(msg.user_id);
     const senderProfile = chatState.roomUsers.get(msg.user_id) || onlineSender;
@@ -2405,37 +2447,19 @@ function appendMessageToUI(msg, { container = chatMessagesContainer, skipScroll 
 
     if (msg.is_encenacao && char) {
         if (!isMine) {
-            headerHTML = `
-                <div style="font-size: 12px; color: #a1a1aa; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span style="width: 8px; height: 8px; border-radius: 50%; background-color: ${char.color};"></span>
-                    <strong style="color: #ffffff;">${char.name}</strong> · <span class="message-sender-name" data-user-id="${msg.user_id}">${escapeHtml(senderName)}</span>
-                </div>
-            `;
+            headerHTML = `<div class="message-sender-header" style="font-size: 12px; color: #a1a1aa; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;"><span style="width: 8px; height: 8px; border-radius: 50%; background-color: ${char.color};"></span><strong style="color: #ffffff;">${char.name}</strong> · <span class="message-sender-name" data-user-id="${msg.user_id}">${escapeHtml(senderName)}</span></div>`;
         } else {
-            headerHTML = `
-                <div style="font-size: 12px; color: #a1a1aa; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; justify-content: flex-end;">
-                    Você · <strong style="color: #ffffff;">${char.name}</strong>
-                    <span style="width: 8px; height: 8px; border-radius: 50%; background-color: ${char.color};"></span>
-                </div>
-            `;
+            headerHTML = `<div class="message-sender-header" style="font-size: 12px; color: #a1a1aa; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; justify-content: flex-end;">Você · <strong style="color: #ffffff;">${char.name}</strong><span style="width: 8px; height: 8px; border-radius: 50%; background-color: ${char.color};"></span></div>`;
         }
     } else {
-        headerHTML = `<div style="font-size: 12px; color: #a1a1aa; margin-bottom: 6px;">${isMine ? 'Você' : `<span class="message-sender-name" data-user-id="${msg.user_id}">${escapeHtml(senderName)}</span>`}</div>`;
+        headerHTML = `<div class="message-sender-header" style="font-size: 12px; color: #a1a1aa; margin-bottom: 4px;">${isMine ? 'Você' : `<span class="message-sender-name" data-user-id="${msg.user_id}">${escapeHtml(senderName)}</span>`}</div>`;
     }
 
-    msgElement.innerHTML = `
-        <div class="message-layout-row" style="display: flex; flex-direction: ${isMine ? 'row-reverse' : 'row'}; align-items: flex-start; gap: 12px; max-width: 80%;">
-            ${avatarHTML}
-            <div class="message-layout-column" style="display: flex; flex-direction: column; align-items: ${isMine ? 'flex-end' : 'flex-start'};">
-                ${headerHTML}
-                ${msg.reply ? `<button type="button" class="message-reply-reference" data-reply-id="${escapeHtml(msg.reply.id)}"><strong>${msg.reply.user_id === chatState.currentUser.id ? 'Você' : escapeHtml(chatState.roomUsers.get(msg.reply.user_id)?.name || chatState.onlineUsers.get(msg.reply.user_id)?.name || 'Integrante')}</strong><span>${msg.reply.deleted_at ? 'Esta mensagem foi apagada' : escapeHtml(msg.reply.content || '')}</span></button>` : ''}
-                <div class="message-bubble${isDeleted ? ' is-deleted' : ''}" data-message-type="${isDeleted ? 'deleted' : presentation.type}" style="--message-accent: ${characterColor}; padding: 12px 16px; border-radius: 8px; font-size: 14px; line-height: 1.5; ${bubbleStyle}">
-                    ${messageText}
-                </div>
-                <span style="font-size: 11px; color: #52525b; margin-top: 6px;">${time}</span>
-            </div>
-        </div>
-    `;
+    const replyHTML = msg.reply
+        ? `<button type="button" class="message-reply-reference" data-reply-id="${escapeHtml(msg.reply.id)}"><strong>${msg.reply.user_id === chatState.currentUser.id ? 'Você' : escapeHtml(chatState.roomUsers.get(msg.reply.user_id)?.name || chatState.onlineUsers.get(msg.reply.user_id)?.name || 'Integrante')}</strong><span>${msg.reply.deleted_at ? 'Esta mensagem foi apagada' : escapeHtml(msg.reply.content || '')}</span></button>`
+        : '';
+
+    msgElement.innerHTML = `<div class="message-layout-row" style="flex-direction: ${isMine ? 'row-reverse' : 'row'};">${avatarHTML}<div class="message-layout-column" style="align-items: ${isMine ? 'flex-end' : 'flex-start'};">${headerHTML}${replyHTML}<div class="message-bubble${isDeleted ? ' is-deleted' : ''}" data-message-type="${isDeleted ? 'deleted' : presentation.type}" style="--message-accent: ${characterColor}; ${bubbleStyle}">${messageText}</div><span class="message-timestamp">${time}</span></div></div>`;
 
     const timestamp = Number(msgElement.dataset.createdAt);
     const nextMessage = Array.from(container.children).find(element =>
@@ -2454,6 +2478,7 @@ function appendMessageToUI(msg, { container = chatMessagesContainer, skipScroll 
     }
 
     container.insertBefore(msgElement, nextMessage || null);
+    syncMessageGroupingInContainer(container);
     if (!skipScroll) scrollToLatestMessage();
 }
 
