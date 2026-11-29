@@ -1,0 +1,9 @@
+src/js/chat/
+├── utils.js            # Ícones SVG, escapers, formatação de tempo e estilos de encenação
+├── state.js            # Constantes, chatState, walletState, uiState e referências DOM
+├── presence.js         # Sala, perfis, presença em tempo real e barra "Não lida"
+├── mentions.js         # Autocomplete @ e destaque de personagens mencionados
+├── characters.js       # Deck de personagens, lazy-load em lotes de 10, modal da carteira e posse
+├── messages.js         # Paginação, agrupamento de balões, respostas, exclusão, typing e Realtime
+├── media-broadcast.js  # Player customizado theGlobe, pré-carregamento local e WebRTC P2P
+└── chat.js             # Orquestrador da sessão, viewport mobile e ciclo de vida
