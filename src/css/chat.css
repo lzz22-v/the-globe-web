@@ -1108,7 +1108,7 @@
 .reply-composer button { border: 0; background: transparent; color: #a1a1aa; font-size: 20px; cursor: pointer; }
 
 /* ==========================================
-   ESTADOS DE PERSONAGENS (LIVRE E OCUPADO)
+   ESTADOS DE PERSONAGENS (LIVRE, OCUPADO E MORTO)
 ========================================== */
 .char-item.free {
     opacity: 0.62;
@@ -1149,12 +1149,37 @@
     border-color: #ef4444;
 }
 
+.char-item.dead {
+    opacity: 0.65;
+    cursor: pointer;
+}
+
+.char-item.dead .char-avatar-wrapper {
+    border: 2px solid #6b7280;
+    filter: grayscale(100%) contrast(0.9) brightness(0.75);
+}
+
+.char-item.dead:hover {
+    opacity: 0.85;
+    transform: none;
+}
+
+.char-item.dead span {
+    color: #9ca3af;
+    text-decoration: line-through;
+}
+
+.status-badge.dead-icon {
+    background: #18181b;
+    color: #e4e4e7;
+    border-color: #6b7280;
+}
+
 .status-badge svg {
     display: block;
     width: 10px;
     height: 10px;
 }
-
 /* ==========================================
    MODAL DE SELEÇÃO DE PERSONAGEM
 ========================================== */
@@ -1231,6 +1256,11 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+.character-profile-avatar.dead {
+    border-color: #6b7280;
+    filter: grayscale(100%) contrast(0.95) brightness(0.8);
 }
 
 .character-profile-card h2 {

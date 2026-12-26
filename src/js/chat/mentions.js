@@ -80,7 +80,7 @@ export function updateMessageStylePreview() {
     }
 
     const activeCharacter = chatState.isEncenacaoEnabled
-        ? chatState.roomCharacters.find(character => character.id === chatState.activeCharacterId && character.ownerId === chatState.currentUser?.id)
+        ? chatState.roomCharacters.find(character => character.id === chatState.activeCharacterId && character.ownerId === chatState.currentUser?.id && !character.isDead)
         : null;
     const color = /^#[\da-f]{3,8}$/i.test(String(activeCharacter?.color || ''))
         ? activeCharacter.color
@@ -233,25 +233,31 @@ export function renderMentionDropdown({ onSelectCharacter } = {}) {
 
     items.forEach((char, index) => {
         const isActive = index === chatState.mentionSelectedIndex;
+        const isDead = Boolean(char.isDead);
         const option = document.createElement('button');
         option.type = 'button';
-        option.className = `mention-option${isActive ? ' is-active' : ''}`;
+        option.className = `mention-option${isActive ? ' is-active' : ''}${isDead ? ' is-dead' : ''}`;
         option.setAttribute('role', 'option');
         option.setAttribute('aria-selected', String(isActive));
         option.dataset.characterId = char.id;
 
-        const statusLabel = char.ownerId === chatState.currentUser.id
-            ? 'Seu personagem'
-            : (char.ownerId ? `Com ${char.ownerName || 'outro jogador'}` : 'Livre na sala');
+        const statusLabel = isDead
+            ? 'Morto na sala'
+            : (char.ownerId === chatState.currentUser.id
+                ? 'Seu personagem'
+                : (char.ownerId ? `Com ${char.ownerName || 'outro jogador'}` : 'Livre na sala'));
 
+        const avatarStyle = isDead ? 'filter:grayscale(100%) brightness(0.8);opacity:0.7;' : '';
         const avatarHTML = char.avatar
-            ? `<img class="mention-option-avatar" src="${escapeHtml(char.avatar)}" alt="${escapeHtml(char.name)}">`
-            : `<span class="mention-option-avatar" style="color:${escapeHtml(char.color || '#c084fc')};border-color:${escapeHtml(char.color || '#9d4edd')};">${escapeHtml(char.initials)}</span>`;
+            ? `<img class="mention-option-avatar" src="${escapeHtml(char.avatar)}" alt="${escapeHtml(char.name)}" style="${avatarStyle}">`
+            : `<span class="mention-option-avatar" style="color:${isDead ? '#9ca3af' : escapeHtml(char.color || '#c084fc')};border-color:${isDead ? '#6b7280' : escapeHtml(char.color || '#9d4edd')};${avatarStyle}">${escapeHtml(char.initials)}</span>`;
+
+        const nameStyle = isDead ? 'text-decoration:line-through;color:#9ca3af;' : '';
 
         option.innerHTML = `
             ${avatarHTML}
             <span class="mention-option-info">
-                <span class="mention-option-name">${escapeHtml(char.name)}</span>
+                <span class="mention-option-name" style="${nameStyle}">${escapeHtml(char.name)}</span>
                 <span class="mention-option-status">${escapeHtml(statusLabel)}</span>
             </span>
             <span class="mention-option-at">@${escapeHtml(char.name.split(' ')[0])}</span>

@@ -53,7 +53,9 @@ let currentUser = null;
 let currentFolderId = null;
 let selectedColor = PALETTE_COLORS[0];
 let currentAvatarBase64 = null;
+let pendingAvatarBlob = null;
 const UNFILED_FOLDER = '__unfiled__';
+const AVATAR_BUCKET = 'avatars';
 
 // Pesos de relevância para fixar protagonistas no topo
 const RELEVANCE_WEIGHT = {
@@ -246,18 +248,63 @@ function setupDropzone() {
     });
 }
 
+function compressDataUrlToWebP(dataUrl, size = 192, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, size, size);
+
+            const compressedDataUrl = canvas.toDataURL('image/webp', quality);
+            canvas.toBlob(blob => {
+                if (!blob) {
+                    reject(new Error('Falha ao gerar imagem WebP otimizada.'));
+                    return;
+                }
+                resolve({ blob, dataUrl: compressedDataUrl });
+            }, 'image/webp', quality);
+        };
+        img.onerror = () => reject(new Error('Falha ao carregar imagem recortada.'));
+        img.src = dataUrl;
+    });
+}
+
+async function uploadAvatarBlobToStorage(blob) {
+    const filePath = `${currentUser.id}/char_${crypto.randomUUID()}.webp`;
+    const { error } = await supabase.storage
+        .from(AVATAR_BUCKET)
+        .upload(filePath, blob, {
+            contentType: 'image/webp',
+            cacheControl: '31536000',
+            upsert: true
+        });
+
+    if (error) {
+        console.warn('Bucket avatars indisponível; usando fallback compactado:', error.message);
+        return null;
+    }
+
+    const { data } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(filePath);
+    return data?.publicUrl || null;
+}
+
 async function handleImageFile(file) {
     try {
         const cropped = await openImageCropper(file, {
             title: 'Cortar foto do personagem',
             aspectRatio: 1,
-            outputWidth: 400,
-            outputHeight: 400,
+            outputWidth: 192,
+            outputHeight: 192,
             circular: true
         });
         if (!cropped) return;
 
-        currentAvatarBase64 = cropped.dataUrl;
+        const compressed = await compressDataUrlToWebP(cropped.dataUrl, 192, 0.78);
+        pendingAvatarBlob = compressed.blob;
+        currentAvatarBase64 = compressed.dataUrl;
         avatarPreview.src = currentAvatarBase64;
         avatarPreview.classList.remove('hidden');
         dropzoneContent.classList.add('hidden');
@@ -269,6 +316,7 @@ async function handleImageFile(file) {
 
 function resetDropzone() {
     currentAvatarBase64 = null;
+    pendingAvatarBlob = null;
     if (avatarPreview) {
         avatarPreview.src = '';
         avatarPreview.classList.add('hidden');
@@ -281,6 +329,7 @@ function resetDropzone() {
 // 5. ABRIR E FECHAR O MODAL
 // ==========================================
 function openModal(char = null) {
+    pendingAvatarBlob = null;
     if (char) {
         modalTitle.textContent = 'Editar personagem';
         charIdInput.value = char.id;
@@ -430,7 +479,15 @@ formPersonagem.addEventListener('submit', async (e) => {
     if (!name) return;
 
     const initials = name.substring(0, 2).toUpperCase();
-    const avatarUrl = currentAvatarBase64 || null;
+    let avatarUrl = currentAvatarBase64 || null;
+
+    if (pendingAvatarBlob) {
+        const uploadedUrl = await uploadAvatarBlobToStorage(pendingAvatarBlob);
+        if (uploadedUrl) {
+            avatarUrl = uploadedUrl;
+        }
+        pendingAvatarBlob = null;
+    }
 
     if (id) {
         // Atualizar

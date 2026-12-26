@@ -25,6 +25,7 @@ export async function fetchRoomCharacters() {
             character_id,
             owner_id,
             last_used_at,
+            is_dead,
             characters:character_id (id, name, avatar_url, initials, color)
         `)
         .eq('room_id', chatState.roomId);
@@ -51,7 +52,8 @@ export async function fetchRoomCharacters() {
                 : (rc.owner_id
                     ? (chatState.roomUsers.get(rc.owner_id)?.name || chatState.onlineUsers.get(rc.owner_id)?.name || 'Usuário')
                     : null),
-            lastUsed: rc.last_used_at ? new Date(rc.last_used_at).getTime() : 0
+            lastUsed: rc.last_used_at ? new Date(rc.last_used_at).getTime() : 0,
+            isDead: Boolean(rc.is_dead)
         };
     });
 }
@@ -77,7 +79,9 @@ export async function syncRoomCharacters({ onMentionUpdate } = {}) {
 
     if (previousActiveId) {
         const activeCharacter = chatState.roomCharacters.find(character =>
-            character.id === previousActiveId && character.ownerId === chatState.currentUser.id
+            character.id === previousActiveId
+            && character.ownerId === chatState.currentUser.id
+            && !character.isDead
         );
         if (!activeCharacter) {
             chatState.activeCharacterId = null;
@@ -130,6 +134,8 @@ export async function fetchUserWalletCharacters() {
 
 export function getSortedCharacters() {
     return [...chatState.roomCharacters].sort((a, b) => {
+        if (a.isDead !== b.isDead) return a.isDead ? 1 : -1;
+
         const aIsMyChar = a.ownerId === chatState.currentUser.id;
         const bIsMyChar = b.ownerId === chatState.currentUser.id;
 
@@ -253,11 +259,12 @@ export function renderDeck() {
             char.avatar && (isAlreadyCached || chatState.unlockedCharacterPages.has(batchPage))
         );
 
-        const isMyChar = char.ownerId === chatState.currentUser.id;
+        const isDead = Boolean(char.isDead);
+        const isMyChar = !isDead && char.ownerId === chatState.currentUser.id;
         const isActive = isMyChar && char.id === chatState.activeCharacterId;
         const isStandby = isMyChar && !isActive;
-        const isSolto = char.ownerId === null;
-        const isTaken = char.ownerId && !isMyChar;
+        const isSolto = !isDead && char.ownerId === null;
+        const isTaken = !isDead && char.ownerId && !isMyChar;
 
         const charItem = document.createElement('div');
 
@@ -266,7 +273,12 @@ export function renderDeck() {
         let tooltipText = 'Personagem Solto - Clique para assumir';
         let wrapperStyle = !char.avatar ? `border-color: ${char.color};` : '';
 
-        if (isActive) {
+        if (isDead) {
+            stateClass = 'dead';
+            badgeHTML = `<span class="status-badge dead-icon" title="Morto">${ICONS.skull}</span>`;
+            tooltipText = 'Personagem Morto - Clique com o botão direito para reviver';
+            wrapperStyle = 'border-color: #6b7280; border-style: solid;';
+        } else if (isActive) {
             stateClass = 'active';
             badgeHTML = `<span class="status-badge active-check" style="background-color: ${char.color}; color: #fff;">${ICONS.check}</span>`;
             tooltipText = 'Personagem Ativo (Sua fala)';
@@ -308,7 +320,9 @@ export function renderDeck() {
         }
 
         charItem.addEventListener('click', () => {
-            if (isSolto) {
+            if (isDead) {
+                alert('Este personagem está morto. Clique com o botão direito para revivê-lo.');
+            } else if (isSolto) {
                 assumirPersonagem(char.id);
             } else if (isStandby) {
                 setActiveCharacter(char.id);
@@ -391,7 +405,7 @@ export function renderCharacterPageIndicators(pageCount) {
 
 export function setActiveCharacter(charId) {
     const char = chatState.roomCharacters.find(c => c.id === charId);
-    if (!char || char.ownerId !== chatState.currentUser.id) return;
+    if (!char || char.isDead || char.ownerId !== chatState.currentUser.id) return;
 
     const nowIso = new Date().toISOString();
     char.lastUsed = Date.now();
@@ -594,7 +608,7 @@ export async function confirmAddCharacters() {
 
     await fetchRoomCharacters();
 
-    if (chatState.activeCharacterId && !chatState.roomCharacters.some(c => c.id === chatState.activeCharacterId && c.ownerId === chatState.currentUser.id)) {
+    if (chatState.activeCharacterId && !chatState.roomCharacters.some(c => c.id === chatState.activeCharacterId && c.ownerId === chatState.currentUser.id && !c.isDead)) {
         chatState.activeCharacterId = null;
     }
 
@@ -615,15 +629,22 @@ export function showContextMenu(event, character) {
     menu.style.top = `${event.clientY}px`;
     menu.style.left = `${event.clientX}px`;
 
-    if (isMyChar) {
+    if (character.isDead) {
+        menu.innerHTML = `
+            <div class="context-menu-item" data-action="reviver">${ICONS.heartPulse} Reviver</div>
+            <div class="context-menu-item danger" data-action="excluir">${ICONS.trash} Remover da sala</div>
+        `;
+    } else if (isMyChar) {
         menu.innerHTML = `
             <div class="context-menu-item" data-action="standby">${ICONS.pause} Stand-by</div>
             <div class="context-menu-item" data-action="soltar">${ICONS.unlock} Soltar</div>
+            <div class="context-menu-item danger" data-action="matar">${ICONS.skull} Matar</div>
             <div class="context-menu-item danger" data-action="excluir">${ICONS.trash} Remover da sala</div>
         `;
     } else if (character.ownerId === null) {
         menu.innerHTML = `
             <div class="context-menu-item" data-action="assumir">${ICONS.hand} Assumir</div>
+            <div class="context-menu-item danger" data-action="matar">${ICONS.skull} Matar</div>
             <div class="context-menu-item danger" data-action="excluir">${ICONS.trash} Remover da sala</div>
         `;
     } else {
@@ -637,6 +658,8 @@ export function showContextMenu(event, character) {
         if (action === 'standby') setCharacterStandby(character.id);
         if (action === 'assumir') assumirPersonagem(character.id);
         if (action === 'soltar') soltarPersonagem(character.id);
+        if (action === 'matar') matarPersonagem(character.id);
+        if (action === 'reviver') reviverPersonagem(character.id);
         if (action === 'excluir') excluirPersonagem(character.id);
         removeContextMenu();
     });
@@ -646,9 +669,77 @@ export function removeContextMenu() {
     document.getElementById('char-context-menu')?.remove();
 }
 
+export async function matarPersonagem(charId) {
+    const char = chatState.roomCharacters.find(c => c.id === charId);
+    if (!char || char.isDead) return;
+    if (!confirm(`Marcar "${char.name}" como morto nesta sala?`)) return;
+
+    const prevIsDead = char.isDead;
+    const prevOwnerId = char.ownerId;
+    const prevOwnerName = char.ownerName;
+    const prevLastUsed = char.lastUsed;
+    const prevActiveId = chatState.activeCharacterId;
+
+    char.isDead = true;
+    char.ownerId = null;
+    char.ownerName = null;
+    char.lastUsed = 0;
+    if (chatState.activeCharacterId === charId) chatState.activeCharacterId = null;
+
+    renderDeck();
+    updateInputUI();
+
+    const { data, error } = await supabase
+        .from('room_characters')
+        .update({ is_dead: true, owner_id: null, last_used_at: null })
+        .eq('room_id', chatState.roomId)
+        .eq('character_id', charId)
+        .or(`owner_id.eq.${chatState.currentUser.id},owner_id.is.null`)
+        .select('id');
+
+    if (error || !data?.length) {
+        char.isDead = prevIsDead;
+        char.ownerId = prevOwnerId;
+        char.ownerName = prevOwnerName;
+        char.lastUsed = prevLastUsed;
+        chatState.activeCharacterId = prevActiveId;
+        console.error('Falha ao matar personagem:', error);
+        await syncRoomCharacters();
+        return;
+    }
+
+    await broadcastRoomCharactersChanged();
+}
+
+export async function reviverPersonagem(charId) {
+    const char = chatState.roomCharacters.find(c => c.id === charId);
+    if (!char || !char.isDead) return;
+
+    const prevIsDead = char.isDead;
+    char.isDead = false;
+    renderDeck();
+    updateInputUI();
+
+    const { data, error } = await supabase
+        .from('room_characters')
+        .update({ is_dead: false })
+        .eq('room_id', chatState.roomId)
+        .eq('character_id', charId)
+        .select('id');
+
+    if (error || !data?.length) {
+        char.isDead = prevIsDead;
+        console.error('Falha ao reviver personagem:', error);
+        await syncRoomCharacters();
+        return;
+    }
+
+    await broadcastRoomCharactersChanged();
+}
+
 export async function assumirPersonagem(charId) {
     const char = chatState.roomCharacters.find(c => c.id === charId);
-    if (!char || char.ownerId !== null) return;
+    if (!char || char.isDead || char.ownerId !== null) return;
 
     const prevOwnerId = char.ownerId;
     const prevOwnerName = char.ownerName;
@@ -669,6 +760,7 @@ export async function assumirPersonagem(charId) {
         .eq('room_id', chatState.roomId)
         .eq('character_id', charId)
         .is('owner_id', null)
+        .eq('is_dead', false)
         .select('id');
 
     if (error || !data?.length) {
@@ -678,7 +770,7 @@ export async function assumirPersonagem(charId) {
         chatState.activeCharacterId = prevActiveId;
         await syncRoomCharacters();
         if (!error) {
-            alert('Outro integrante assumiu esse personagem primeiro. A lista foi atualizada.');
+            alert('Outro integrante assumiu esse personagem primeiro ou ele morreu. A lista foi atualizada.');
         } else {
             console.error('Falha ao assumir personagem:', error);
         }
@@ -772,10 +864,11 @@ export async function showCharacterProfile(characterId) {
     }
 
     const avatar = uiState.characterProfileModal.querySelector('.character-profile-avatar');
+    avatar.classList.toggle('dead', Boolean(character.isDead));
     avatar.innerHTML = character.avatar
         ? `<img src="${character.avatar}" alt="Foto de ${character.name}">`
         : `<span style="color:${character.color}">${character.initials}</span>`;
-    avatar.style.setProperty('--character-color', character.color || '#9d4edd');
+    avatar.style.setProperty('--character-color', character.isDead ? '#6b7280' : (character.color || '#9d4edd'));
     uiState.characterProfileModal.querySelector('#character-profile-name').textContent = character.name;
 
     const descEl = uiState.characterProfileModal.querySelector('.character-profile-description');
@@ -800,7 +893,7 @@ export async function showCharacterProfile(characterId) {
 
 export function updateInputUI() {
     const activeChar = chatState.roomCharacters.find(
-        c => c.id === chatState.activeCharacterId && c.ownerId === chatState.currentUser.id
+        c => c.id === chatState.activeCharacterId && c.ownerId === chatState.currentUser.id && !c.isDead
     );
     if (chatState.isEncenacaoEnabled && activeChar) {
         if (dom.inputAvatar && activeChar.avatar) dom.inputAvatar.src = activeChar.avatar;

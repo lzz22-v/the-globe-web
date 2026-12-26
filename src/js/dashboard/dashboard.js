@@ -45,7 +45,7 @@ async function loadRooms() {
 
     const { data: rooms, error } = await supabase
         .from('rooms')
-        .select('*')
+        .select('id, title')
         .order('created_at', { ascending: false });
 
     if (error) {
@@ -95,7 +95,7 @@ async function handleCreateRoom() {
             title: title.trim(),
             created_by: currentUser.id
         })
-        .select()
+        .select('id')
         .single();
 
     if (error) {

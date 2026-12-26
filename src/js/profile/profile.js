@@ -45,7 +45,7 @@ const btnCloseAlert = document.getElementById('btn-close-alert');
 const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ccc'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E";
 
 // ==========================================
-// 2. FUNÇÕES AUXILIARES (MODAIS)
+// 2. FUNÇÕES AUXILIARES (MODAIS E IMAGEM)
 // ==========================================
 function showLoading(message) {
     loadingMessage.textContent = message;
@@ -79,6 +79,41 @@ function showAlert(title, message, type = 'success') {
     }
 
     customAlertModal.classList.remove('hidden');
+}
+
+function compressProfileImageToWebP(file, size = 256, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+
+        img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            const minSide = Math.min(img.width, img.height);
+            const sx = (img.width - minSide) / 2;
+            const sy = (img.height - minSide) / 2;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+            canvas.toBlob(blob => {
+                if (!blob) {
+                    reject(new Error('Falha ao converter a imagem para WebP.'));
+                    return;
+                }
+                resolve(blob);
+            }, 'image/webp', quality);
+        };
+
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('Falha ao carregar o arquivo de imagem.'));
+        };
+
+        img.src = objectUrl;
+    });
 }
 
 // Fechar o alerta customizado
@@ -241,6 +276,7 @@ bannerColorPicker.addEventListener('change', async (e) => {
 // Lógica de Upload da Foto com Loader e Modal Customizado
 avatarFileInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
+    avatarFileInput.value = '';
     if (!file) return;
 
     // Inicia a animação de carregamento
@@ -253,33 +289,38 @@ avatarFileInput.addEventListener('change', async (e) => {
 
     try {
         const { data: { user } } = await supabase.auth.getUser();
-        const fileExt = file.name.split('.').pop();
-        const fileName = `${user.id}-${Math.random()}.${fileExt}`;
+        const optimizedBlob = await compressProfileImageToWebP(file, 256, 0.8);
+        const fileName = `${user.id}/profile.webp`;
 
-        // Upload pro Storage
+        // Upload pro Storage com cache longo e sobrescrita do arquivo anterior
         const { error: uploadError } = await supabase.storage
             .from('avatars')
-            .upload(fileName, file);
+            .upload(fileName, optimizedBlob, {
+                contentType: 'image/webp',
+                cacheControl: '31536000',
+                upsert: true
+            });
 
         if (uploadError) throw uploadError;
 
-        // Pega URL pública
+        // Pega URL pública com versão para invalidar cache apenas na troca
         const { data: { publicUrl } } = supabase.storage
             .from('avatars')
             .getPublicUrl(fileName);
+        const versionedUrl = `${publicUrl}?v=${Date.now()}`;
 
         // Atualiza perfil salvando em custom_avatar_url para persistir após login com Google
         const { error: updateError } = await supabase.auth.updateUser({
             data: {
-                custom_avatar_url: publicUrl,
-                avatar_url: publicUrl
+                custom_avatar_url: versionedUrl,
+                avatar_url: versionedUrl
             }
         });
 
         if (updateError) throw updateError;
 
-        mainProfileAvatar.src = publicUrl;
-        sidebarAvatar.src = publicUrl;
+        mainProfileAvatar.src = versionedUrl;
+        sidebarAvatar.src = versionedUrl;
 
         // Oculta loading e exibe modal de SUCESSO com Vetor
         hideLoading();
