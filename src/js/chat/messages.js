@@ -428,9 +428,16 @@ export async function syncNewMessages() {
 
 export function startMessageSyncLoop() {
     if (chatState.messageSyncTimer) clearInterval(chatState.messageSyncTimer);
+    chatState.messageSyncTimer = null;
+    if (document.visibilityState === 'hidden') return;
     chatState.messageSyncTimer = setInterval(() => {
         syncNewMessages();
     }, 10000);
+}
+
+export function stopMessageSyncLoop() {
+    if (chatState.messageSyncTimer) clearInterval(chatState.messageSyncTimer);
+    chatState.messageSyncTimer = null;
 }
 
 function closeMessageActionMenu() {

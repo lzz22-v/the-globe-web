@@ -21,6 +21,8 @@ import {
     subscribeToMessages,
     setupMessageHistoryScroll,
     startMessageSyncLoop,
+    stopMessageSyncLoop,
+    syncNewMessages,
     scrollToLatestMessage,
     hideOlderMessagesLoader,
     initMessagesUI
@@ -142,6 +144,7 @@ async function resetRoomToInitialSnapshot() {
 function setupPageLifecycleReset() {
     window.addEventListener('pagehide', () => {
         markCurrentRoomAsViewed();
+        stopMessageSyncLoop();
         closeMediaBroadcast(chatState.isMediaBroadcaster);
         clearLocalMediaAssets();
         chatState.wasHiddenOrLeft = true;
@@ -165,12 +168,16 @@ function setupPageLifecycleReset() {
 
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
-            markCurrentRoomAsViewed();
             chatState.wasHiddenOrLeft = true;
-            clearRoomTransientState();
+            stopMessageSyncLoop();
         } else if (document.visibilityState === 'visible' && chatState.wasHiddenOrLeft) {
             chatState.wasHiddenOrLeft = false;
-            resetRoomToInitialSnapshot();
+            startMessageSyncLoop();
+            if (chatState.messagesLoaded) {
+                Promise.all([syncNewMessages(), fetchRoomCharacters()]).catch(error => {
+                    console.error('Falha ao atualizar a sala ao retornar ao chat:', error);
+                });
+            }
         }
     });
 }
@@ -198,6 +205,9 @@ async function initChat() {
         dom.sidebarAvatar.src = chatState.currentUser.avatar;
         dom.sidebarAvatar.classList.remove('hidden');
     }
+
+    const splashScreen = document.getElementById('splash-screen');
+    splashScreen?.classList.add('hidden');
 
     setupMobileViewportListeners();
     initMediaBroadcastUI();
@@ -246,11 +256,6 @@ async function initChat() {
     updateInputUI();
 
     document.addEventListener('click', removeContextMenu);
-
-    const splashScreen = document.getElementById('splash-screen');
-    if (splashScreen) {
-        splashScreen.classList.add('hidden');
-    }
 
     if (dom.chatInput) {
         dom.chatInput.removeAttribute('disabled');

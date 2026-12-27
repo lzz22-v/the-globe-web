@@ -377,6 +377,67 @@
     transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.character-loading {
+    min-width: 220px;
+    min-height: 58px;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border: 1px solid rgba(168, 85, 247, .22);
+    border-radius: 12px;
+    background: linear-gradient(115deg, rgba(168, 85, 247, .1), rgba(37, 24, 56, .34));
+    color: #d8b4fe;
+}
+
+.character-loading-globe {
+    position: relative;
+    display: block;
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    animation: character-globe-pulse 1.8s ease-in-out infinite;
+}
+
+.character-loading-logo {
+    display: block;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 0 16px rgba(168, 85, 247, .42);
+}
+
+.character-loading-orbit {
+    position: absolute;
+    inset: -5px -9px;
+    border: 1px solid rgba(216, 180, 254, .55);
+    border-radius: 50%;
+    transform: rotate(-24deg) scaleY(.48);
+    animation: character-globe-orbit 2.8s linear infinite;
+}
+
+.character-loading-label {
+    font-size: .76rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+}
+
+.character-loading-dots { display: inline-block; width: 16px; text-align: left; animation: character-loading-dots 1.2s steps(4, end) infinite; }
+
+@keyframes character-globe-pulse {
+    50% { filter: brightness(1.2); transform: scale(1.06); }
+}
+
+@keyframes character-globe-orbit { to { transform: rotate(336deg) scaleY(.48); } }
+@keyframes character-loading-dots { 0% { opacity: .25; } 100% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .character-loading-globe,
+    .character-loading-orbit,
+    .character-loading-dots { animation: none; }
+}
+
 @media (min-width: 701px) {
     .character-list-viewport {
         overflow-x: auto;
@@ -926,6 +987,11 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-family: inherit;
 }
 
 .context-menu-item:hover {

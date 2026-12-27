@@ -14,8 +14,26 @@ import {
     updateMessageStylePreview
 } from './mentions.js';
 
+function showCharacterLoading() {
+    if (!dom.characterList || dom.characterList.childElementCount > 0) return;
+    if (dom.characterList.querySelector('.character-loading')) return;
+
+    const loader = document.createElement('div');
+    loader.className = 'character-loading';
+    loader.id = 'character-loading';
+    loader.setAttribute('role', 'status');
+    loader.setAttribute('aria-live', 'polite');
+    loader.innerHTML = `
+        <span class="character-loading-globe" aria-hidden="true"><img class="character-loading-logo" src="src/icon-192.png" alt=""><span class="character-loading-orbit"></span></span>
+        <span class="character-loading-label">Carregando personagens<span class="character-loading-dots" aria-hidden="true">...</span></span>
+    `;
+    dom.characterList.appendChild(loader);
+}
+
 export async function fetchRoomCharacters() {
     if (!chatState.roomId) return;
+
+    showCharacterLoading();
 
     const { data, error } = await supabase
         .from('room_characters')
@@ -31,6 +49,7 @@ export async function fetchRoomCharacters() {
         .eq('room_id', chatState.roomId);
 
     if (error) {
+        document.getElementById('character-loading')?.remove();
         console.error('Erro ao buscar personagens da sala:', error);
         return;
     }
@@ -239,6 +258,7 @@ export function setupDesktopCharacterAvatarObserver() {
 
 export function renderDeck() {
     if (!dom.characterList) return;
+    document.getElementById('character-loading')?.remove();
 
     if (uiState.characterAvatarObserver) {
         uiState.characterAvatarObserver.disconnect();
@@ -319,7 +339,17 @@ export function renderDeck() {
             if (slot) loadCharacterSlotAvatar(slot);
         }
 
-        charItem.addEventListener('click', () => {
+        let longPressTimer = null;
+        let longPressTriggeredAt = 0;
+        let pointerStart = null;
+
+        charItem.addEventListener('click', (event) => {
+            if (Date.now() - longPressTriggeredAt < 1200) {
+                event.preventDefault();
+                event.stopPropagation();
+                longPressTriggeredAt = 0;
+                return;
+            }
             if (isDead) {
                 alert('Este personagem está morto. Clique com o botão direito para revivê-lo.');
             } else if (isSolto) {
@@ -334,7 +364,28 @@ export function renderDeck() {
         charItem.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (Date.now() - longPressTriggeredAt < 1200) return;
             showContextMenu(e, char);
+        });
+
+        charItem.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch') return;
+            pointerStart = { x: event.clientX, y: event.clientY };
+            clearTimeout(longPressTimer);
+            longPressTimer = setTimeout(() => {
+                longPressTriggeredAt = Date.now();
+                showContextMenu({ clientX: event.clientX, clientY: event.clientY }, char);
+            }, 550);
+        });
+        const cancelLongPress = () => {
+            clearTimeout(longPressTimer);
+            pointerStart = null;
+        };
+        charItem.addEventListener('pointerup', cancelLongPress);
+        charItem.addEventListener('pointercancel', cancelLongPress);
+        charItem.addEventListener('pointermove', event => {
+            if (!pointerStart) return;
+            if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 12) cancelLongPress();
         });
 
         return charItem;
@@ -628,33 +679,38 @@ export function showContextMenu(event, character) {
     menu.id = 'char-context-menu';
     menu.style.top = `${event.clientY}px`;
     menu.style.left = `${event.clientX}px`;
+    menu.innerHTML = `<button type="button" class="context-menu-item" data-action="perfil">${ICONS.user} Visualizar perfil</button>`;
 
     if (character.isDead) {
-        menu.innerHTML = `
+        menu.innerHTML += `
             <div class="context-menu-item" data-action="reviver">${ICONS.heartPulse} Reviver</div>
             <div class="context-menu-item danger" data-action="excluir">${ICONS.trash} Remover da sala</div>
         `;
     } else if (isMyChar) {
-        menu.innerHTML = `
+        menu.innerHTML += `
             <div class="context-menu-item" data-action="standby">${ICONS.pause} Stand-by</div>
             <div class="context-menu-item" data-action="soltar">${ICONS.unlock} Soltar</div>
             <div class="context-menu-item danger" data-action="matar">${ICONS.skull} Matar</div>
             <div class="context-menu-item danger" data-action="excluir">${ICONS.trash} Remover da sala</div>
         `;
     } else if (character.ownerId === null) {
-        menu.innerHTML = `
+        menu.innerHTML += `
             <div class="context-menu-item" data-action="assumir">${ICONS.hand} Assumir</div>
             <div class="context-menu-item danger" data-action="matar">${ICONS.skull} Matar</div>
             <div class="context-menu-item danger" data-action="excluir">${ICONS.trash} Remover da sala</div>
         `;
     } else {
-        menu.innerHTML = `<div class="context-menu-item" style="opacity: 0.6;">${ICONS.user} ${character.ownerName || 'Outro jogador'}</div>`;
+        menu.innerHTML += `<div class="context-menu-item context-menu-owner" aria-disabled="true">${ICONS.user} ${escapeHtml(character.ownerName || 'Outro jogador')}</div>`;
     }
 
     document.body.appendChild(menu);
+    const bounds = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(event.clientX, window.innerWidth - bounds.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(event.clientY, window.innerHeight - bounds.height - 8))}px`;
 
     menu.addEventListener('click', (e) => {
         const action = e.target.closest('.context-menu-item')?.getAttribute('data-action');
+        if (action === 'perfil') showCharacterProfile(character.id);
         if (action === 'standby') setCharacterStandby(character.id);
         if (action === 'assumir') assumirPersonagem(character.id);
         if (action === 'soltar') soltarPersonagem(character.id);

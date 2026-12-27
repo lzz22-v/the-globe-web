@@ -1,6 +1,76 @@
 /* Ajustes compartilhados para tablets e celulares. Carregar após os estilos da página. */
 .media-controls-toggle { display: none; }
 
+/* Barra lateral recolhível em todas as telas do app. */
+.sidebar {
+    transition: width .22s ease, min-width .22s ease, flex-basis .22s ease, padding .22s ease;
+}
+.sidebar .menu-toggle,
+.sidebar .btn-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+}
+.sidebar .menu-toggle:hover,
+.sidebar .btn-menu-toggle:hover {
+    color: var(--text-light, #fff);
+    background: rgba(255, 255, 255, .07);
+}
+.sidebar.sidebar-collapsed {
+    width: 72px;
+    min-width: 72px;
+    flex: 0 0 72px;
+    padding-left: .5rem;
+    padding-right: .5rem;
+}
+.sidebar-collapsed .sidebar-header {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+}
+.sidebar-collapsed .brand-logo,
+.sidebar-collapsed .logo,
+.sidebar-collapsed .sidebar-user-card .user-info-small,
+.sidebar-collapsed .user-profile .user-info,
+.sidebar-collapsed .user-card .user-info,
+.sidebar-collapsed .nav-label,
+.sidebar-collapsed .menu-label,
+.sidebar-collapsed .nav-item-label,
+.sidebar-collapsed .menu-item-label,
+.sidebar-collapsed .sidebar-footer,
+.sidebar-collapsed .version {
+    display: none !important;
+}
+.sidebar-collapsed .sidebar-user-card,
+.sidebar-collapsed .user-profile,
+.sidebar-collapsed .user-card {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 4px;
+    margin-left: auto;
+    margin-right: auto;
+}
+.sidebar-collapsed .sidebar-nav,
+.sidebar-collapsed .menu {
+    align-items: center;
+}
+.sidebar-collapsed .nav-item,
+.sidebar-collapsed .menu-item {
+    justify-content: center;
+    width: 44px;
+    padding-left: 0;
+    padding-right: 0;
+    gap: 0;
+}
+.sidebar-collapsed .nav-item.active {
+    border-left-width: 0;
+}
+
 @media (max-width: 900px) {
     .main-content { padding-left: 1.5rem; padding-right: 1.5rem; }
     .profile-content-wrapper { max-width: 760px; }
@@ -52,7 +122,7 @@
         padding: 0;
     }
     .brand-logo, .logo { font-size: 1.18rem; }
-    .menu-toggle, .btn-menu-toggle { display: none; }
+    .sidebar .menu-toggle, .sidebar .btn-menu-toggle { display: inline-flex; }
 
     /* Card de usuário vira botão de avatar compacto no canto direito */
     .sidebar-user-card, .user-profile, .user-card {
@@ -128,6 +198,24 @@
         color: #c084fc;
         border: none !important;
     }
+
+    .sidebar.sidebar-collapsed {
+        width: 100%;
+        min-width: 0;
+        height: 58px;
+        min-height: 58px;
+        flex: 0 0 58px;
+        padding: .5rem .85rem;
+    }
+    .sidebar-collapsed .sidebar-top { width: auto; }
+    .sidebar-collapsed .sidebar-header { justify-content: flex-start; }
+    .sidebar-collapsed .sidebar-user-card,
+    .sidebar-collapsed .user-profile,
+    .sidebar-collapsed .user-card,
+    .sidebar-collapsed .sidebar-nav,
+    .sidebar-collapsed .menu { display: none !important; }
+    .sidebar-collapsed .menu-toggle,
+    .sidebar-collapsed .btn-menu-toggle { margin-left: 0; }
 
     .main-content {
         flex: 1 1 auto;
