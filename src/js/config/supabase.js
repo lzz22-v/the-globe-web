@@ -1,4 +1,4 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 // URL base do projeto (sem o /rest/v1/)
 const supabaseUrl = 'https://ckshsdypyeyppppyjews.supabase.co';
